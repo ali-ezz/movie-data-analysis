@@ -103,4 +103,4 @@ Members in the commit history:
 
 ## License
 
-GNU Affero General Public License v3.0, the license of the parent repository. See [LICENSE](LICENSE).
+[MIT](LICENSE).
