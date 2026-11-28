@@ -30,3 +30,8 @@ env/
 # Temporary files
 *.tmp
 *.swp
+
+# Generated outputs
+movies_cleaned.csv
+notebook_export.py
+.pytest_cache/

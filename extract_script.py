@@ -1,8 +1,8 @@
-
 import json
 import os
 
-notebook_path = '/home/Ahmed-abobakr/Downloads/Da_ahmed/movie_analysis_pipeline.ipynb'
+repo_root = os.path.dirname(os.path.abspath(__file__))
+notebook_path = os.path.join(repo_root, 'movie_analysis_pipeline.ipynb')
 
 with open(notebook_path, 'r') as f:
     nb = json.load(f)
@@ -17,10 +17,7 @@ for cell in nb['cells']:
 
 full_script = "\n\n".join(code_cells)
 
-# Add a check to ensure we are in the right dir
-full_script = f"import os\nos.chdir('/home/Ahmed-abobakr/Downloads/Da_ahmed')\n\n{full_script}"
-
-with open('/home/Ahmed-abobakr/Downloads/Da_ahmed/run_analysis.py', 'w') as f:
+with open(os.path.join(repo_root, 'notebook_export.py'), 'w') as f:
     f.write(full_script)
 
-print("Created run_analysis.py")
+print("Created notebook_export.py")

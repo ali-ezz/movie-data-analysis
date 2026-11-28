@@ -1,5 +1,13 @@
+import matplotlib
+matplotlib.use('Agg')
+import matplotlib.pyplot as plt
+def display(*args):
+    for arg in args:
+        print(arg)
+
 import os
-os.chdir('/home/Ahmed-abobakr/Downloads/Da_ahmed')
+os.chdir(os.path.dirname(os.path.abspath(__file__)))
+os.makedirs('docs/images', exist_ok=True)
 
 # 1. Import Libraries
 import pandas as pd
@@ -16,8 +24,10 @@ import warnings
 warnings.filterwarnings('ignore')
 
 # Load the dataset
-file_path = 'archive (6)/movies.csv'
+file_path = 'data/movies.csv'
 movies = pd.read_csv(file_path)
+if 'vote_average' in movies.columns and 'rating' not in movies.columns:
+    movies.rename(columns={'vote_average': 'rating'}, inplace=True)
 
 # Initial Exploration
 print(f"Dataset Shape: {movies.shape}")
@@ -107,18 +117,22 @@ movies['release_year'] = movies['release_year'].astype(int)
 
 def parse_json_column(x, key='name'):
     try:
-        # If it's already a list/dict (not string), just use it
-        if isinstance(x, (list, dict)):
-             data = x
-        else:
-            # Safely evaluate the string
+        if isinstance(x, str) and x.strip().startswith('['):
             data = ast.literal_eval(x)
-        
-        if isinstance(data, list):
-            return [item[key] for item in data]
-        return []
+            if isinstance(data, list):
+                return [item.get(key) for item in data if isinstance(item, dict)]
+        elif isinstance(x, str):
+             # Fallback for space-separated or messy strings
+             # Remove [ ] ' " just in case
+             clean = x.replace('[','').replace(']','').replace("'",'').replace('"','')
+             return [w.strip() for w in clean.split() if w.strip()]
+        elif isinstance(x, (list, dict)):
+             # Already parsed
+             if isinstance(x, list):
+                 return [item.get(key) for item in x if isinstance(item, dict)]
     except:
-        return []
+        pass
+    return []
 
 # Extract Genre list
 movies['genre_list'] = movies['genres'].apply(parse_json_column)
@@ -156,7 +170,7 @@ sns.histplot(movies['rating'], bins=20, kde=True, color='skyblue')
 plt.title('Distribution of Movie Ratings')
 plt.xlabel('Rating')
 plt.ylabel('Frequency')
-plt.savefig('revenue_distribution.png')
+plt.savefig('docs/images/rating_distribution.png')
 plt.show()
 
 print(f"Mean Rating: {movies['rating'].mean():.2f}")
@@ -170,6 +184,7 @@ revenue_to_plot = movies[movies['revenue'] > 0]['revenue']
 sns.histplot(np.log1p(revenue_to_plot), bins=30, kde=True, color='green')
 plt.title('Distribution of Log-Transformed Revenue')
 plt.xlabel('Log(Revenue)')
+plt.savefig('docs/images/revenue_distribution.png')
 plt.show()
 
 # Genre Frequency
@@ -180,7 +195,7 @@ plt.title('Top 10 Movie Genres')
 plt.xlabel('Genre')
 plt.ylabel('Count')
 plt.xticks(rotation=45)
-plt.savefig('genre_frequency.png')
+plt.savefig('docs/images/genre_frequency.png')
 plt.show()
 
 # Release Year Trend
@@ -198,7 +213,7 @@ sns.scatterplot(x='budget', y='revenue', hue='primary_genre', data=movies, alpha
 plt.title('Budget vs Revenue (Colored by Genre)')
 plt.xlabel('Budget ($)')
 plt.ylabel('Revenue ($)')
-plt.savefig('genre_boxplot.png')
+plt.savefig('docs/images/budget_revenue_scatter.png')
 plt.show()
 
 # Correlation
@@ -210,6 +225,7 @@ plt.figure(figsize=(14, 8))
 sns.boxplot(x='primary_genre', y='rating', data=movies)
 plt.xticks(rotation=45)
 plt.title('Movie Ratings by Genre')
+plt.savefig('docs/images/genre_ratings_boxplot.png')
 plt.show()
 
 numerical_cols = ['budget', 'revenue', 'rating', 'runtime', 'vote_count']
@@ -218,7 +234,7 @@ corr_matrix = movies[numerical_cols].corr()
 plt.figure(figsize=(10, 8))
 sns.heatmap(corr_matrix, annot=True, cmap='coolwarm', center=0, fmt='.2f', linewidths=0.5)
 plt.title('Correlation Heatmap')
-plt.savefig('correlation_heatmap.png')
+plt.savefig('docs/images/correlation_heatmap.png')
 plt.show()
 
 # Ratings Over Time
@@ -289,7 +305,7 @@ print("Encoding Complete.")
 from sklearn.preprocessing import StandardScaler
 
 # Select numerical features for scaling
-scale_cols = ['budget', 'revenue', 'runtime', 'vote_count', 'vote_average', 'roi']
+scale_cols = ['budget', 'revenue', 'runtime', 'vote_count', 'rating', 'roi']
 # Handle infinite ROI if any (from 0 budget if not handled)
 movies['roi'] = movies['roi'].replace([np.inf, -np.inf], np.nan).fillna(0)
 
@@ -417,8 +433,12 @@ results.append(['Genre vs Profitability', chi2, p_val3, conclusion3])
 
 # Test 4: ANOVA (Ratings across Top 5 Genres)
 top_5_genres = movies['primary_genre'].value_counts().head(5).index
-groups = [movies[movies['primary_genre'] == g]['rating'] for g in top_5_genres]
-f_stat, p_val4 = stats.f_oneway(*groups)
+groups = [movies[movies['primary_genre'] == g]['rating'] for g in top_5_genres if not movies[movies['primary_genre'] == g].empty]
+if len(groups) > 1:
+    f_stat, p_val4 = stats.f_oneway(*groups)
+else:
+    f_stat, p_val4 = np.nan, np.nan
+    print("Insufficient groups for ANOVA")
 conclusion4 = "Reject H0 (Means differ)" if p_val4 < alpha else "Fail to Reject H0"
 results.append(['ANOVA (Top 5 Genres Ratings)', f_stat, p_val4, conclusion4])
 
@@ -433,7 +453,7 @@ from sklearn.preprocessing import StandardScaler
 # Select numerical features relevant for structure
 # Exclude purely derivative features if we want base structure, or include all.
 # Requirement says: budget, revenue, rating, runtime, vote_count, popularity...
-pca_features = ['budget', 'revenue', 'rating', 'runtime', 'vote_count', 'vote_average', 'popularity']
+pca_features = ['budget', 'revenue', 'rating', 'runtime', 'vote_count', 'popularity']
 # Ensure all exist
 pca_features = [c for c in pca_features if c in movies.columns]
 
@@ -460,7 +480,7 @@ plt.xlabel('Principal Component')
 plt.ylabel('Explained Variance Ratio')
 plt.title('Scree Plot')
 plt.legend()
-plt.savefig('scree_plot.png')
+plt.savefig('docs/images/scree_plot.png')
 plt.show()
 
 n_components90 = np.argmax(cumulative_variance >= 0.90) + 1
@@ -496,7 +516,7 @@ sns.scatterplot(x='PC1', y='PC2', hue='genre',
                 data=pca_df[pca_df['genre'].isin(top_genres_pca)], 
                 alpha=0.7)
 plt.title('PCA 2D Visualization (Top 5 Genres)')
-plt.savefig('pca_2d_visualization.png')
+plt.savefig('docs/images/pca_2d_visualization.png')
 plt.show()
 
 # 3D Plot (Static)
@@ -558,7 +578,7 @@ dist_df = pd.DataFrame(
 plt.figure(figsize=(12, 10))
 sns.heatmap(dist_df, cmap='viridis_r', annot=False) # darker = more similar (closer)
 plt.title('Genre Similarity (Euclidean Distance in PCA Space)')
-plt.savefig('genre_similarity.png')
+plt.savefig('docs/images/genre_similarity.png')
 plt.show()
 
 print("Analysis pipeline complete.")
